@@ -15,7 +15,30 @@ AGENTS_DIR="${HOME}/Library/LaunchAgents"
 BIN_DIR="${HOME}/.local/bin"
 BIN_NAME="plan-refresher"
 BIN_DEST="${BIN_DIR}/${BIN_NAME}"
-SCRIPT_DIR="$(cd "$(dirname "$0")" && pwd)"
+# Resolve the script's own directory. When invoked as `./install.sh`
+# (or `bash ./install.sh`), BASH_SOURCE[0] is the script path. When piped
+# from stdin via `curl ... | bash` or `bash <(curl ...)`, it isn't, so we
+# fall back to a temp dir populated with the companion files we need
+# (`*.plist`, `config.example.yaml`). Companion files change rarely, so
+# always fetching from `main` is fine even for pinned-tag installs.
+SCRIPT_DIR=""
+_src="${BASH_SOURCE[0]:-}"
+if [[ -n "${_src}" && "${_src}" != "bash" && -f "${_src}" ]]; then
+  SCRIPT_DIR="$(cd "$(dirname "${_src}")" && pwd)"
+fi
+if [[ -z "${SCRIPT_DIR}" || ! -f "${SCRIPT_DIR}/${LABEL}.plist" ]]; then
+  SCRIPT_DIR="$(mktemp -d -t plan-refresher.XXXXXX)"
+  _BASE="https://raw.githubusercontent.com/${REPO}/main"
+  echo "==> Fetching companion files to ${SCRIPT_DIR}"
+  if ! curl -fsSL --retry 3 -o "${SCRIPT_DIR}/${LABEL}.plist" "${_BASE}/${LABEL}.plist"; then
+    echo "error: failed to fetch ${LABEL}.plist from ${_BASE}" >&2
+    exit 1
+  fi
+  if ! curl -fsSL --retry 3 -o "${SCRIPT_DIR}/config.example.yaml" "${_BASE}/config.example.yaml"; then
+    echo "error: failed to fetch config.example.yaml from ${_BASE}" >&2
+    exit 1
+  fi
+fi
 PLIST_SRC="${SCRIPT_DIR}/${LABEL}.plist"
 PLIST_DEST="${AGENTS_DIR}/${LABEL}.plist"
 

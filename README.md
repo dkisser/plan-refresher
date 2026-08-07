@@ -6,16 +6,17 @@ a single `"Hello! Who are you?"` request per plan on a cron schedule, logs the r
 
 ## Install (macOS, via launchd)
 
-Two install paths — pick based on whether you want to build from source:
+Three install paths — pick based on whether you want to build from source or skip the clone:
 
 | Path | Command | Prerequisites | What happens |
 |---|---|---|---|
 | **Release** (recommended) | `./install.sh` | macOS only, no Rust needed | Downloads pre-built binary from GitHub Releases |
 | **From source** | `./scripts/dev_install.sh` | macOS + Rust toolchain + Homebrew | Builds the binary locally with `cargo build --release` |
+| **curl one-liner** | `curl -fsSL … \| bash` | macOS only, no Rust, no clone | Same as `./install.sh`; the installer (and its companion files) are fetched over HTTPS |
 
-The two scripts are otherwise identical: both install to `~/.local/bin`,
-render the launchd plist from the same template, seed `~/.plan-refresher/config.yaml`,
-and `launchctl load -w` the agent.
+All three paths produce the same result: install to `~/.local/bin`, render the
+launchd plist from the same template, seed `~/.plan-refresher/config.yaml`, and
+`launchctl load -w` the agent.
 
 ### Quick start (release binary)
 
@@ -33,6 +34,34 @@ tail -F ~/.plan-refresher/plan-refresher.log   # watch requests
 ```
 
 Pin a specific version: `./install.sh v0.1.0`.
+
+### curl one-liner (no clone)
+
+If you don't want to (or can't) clone the repo first, fetch `install.sh` straight
+into bash. The installer detects stdin invocation and downloads the companion
+files (`com.example.plan-refresher.plist`, `config.example.yaml`) to a temp
+dir, so the rest of the install works exactly like the `./install.sh` path
+above.
+
+```bash
+# Install latest release
+curl -fsSL https://raw.githubusercontent.com/dkisser/plan-refresher/main/install.sh \
+  | bash
+
+# Pin to a specific tag — script and binary both pinned to v0.1.0
+curl -fsSL https://raw.githubusercontent.com/dkisser/plan-refresher/v0.1.0/install.sh \
+  | bash -s -- v0.1.0
+
+# Uninstall
+curl -fsSL https://raw.githubusercontent.com/dkisser/plan-refresher/main/install.sh \
+  | bash -s -- uninstall
+```
+
+> The downloaded tarball is still verified against the release's `checksums.txt`
+> (sha256) before being placed in `~/.local/bin`. The only thing not
+> cryptographically verified is the installer script itself — for reproducible
+> installs prefer the **pinned-tag** form above. As always, review
+> [`install.sh`](./install.sh) before piping anything to `bash`.
 
 ### From source
 
