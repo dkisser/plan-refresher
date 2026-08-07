@@ -181,7 +181,7 @@ do_install() {
   fi
 
   tmp="$(mktemp -d -t plan-refresher.XXXXXX)"
-  trap 'rm -rf "${tmp}"' EXIT
+  trap 'rm -rf "${tmp:-}"' EXIT
 
   archive="${tmp}/${asset_name}"
   checksums="${tmp}/checksums.txt"
