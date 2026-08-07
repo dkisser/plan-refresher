@@ -1,0 +1,6 @@
+# rustfmt config.
+# `edition` is REQUIRED when invoking `rustfmt file.rs` directly (vs `cargo fmt`),
+# so the formatter parses async/await and other 2021+ syntax.
+edition = "2021"
+max_width = 100
+tab_spaces = 4

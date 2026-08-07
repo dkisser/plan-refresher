@@ -1,0 +1,32 @@
+# plan-refresher config — copy to config.yaml and fill in your keys.
+#
+# Cron expressions are 6-field: sec min hour day-of-month month day-of-week
+#   "every 5 hours on the hour"  ->  0 0 */5 * * *
+#   "every 30 seconds"           ->  */30 * * * * *
+#   "every day at 03:17"         ->  0 17 3 * * *
+
+default_cron: "0 0 */5 * * *"
+
+plans:
+  - name: anthropic-direct
+    provider: anthropic          # "anthropic" or "openai" — picks which HTTP API we call
+    url: https://api.anthropic.com
+    key: |
+      sk-ant-api03-REPLACE-ME
+    model: claude-3-5-sonnet-latest
+    # cron omitted → uses default_cron
+
+  - name: anycoding-openai
+    provider: openai
+    url: https://api.anycoding.dev/v1
+    key: |
+      sk-REPLACE-ME
+    model: gpt-4o-mini
+    cron: "0 0 */5 * * *"
+
+  - name: packycode-anthropic-proxy
+    provider: anthropic          # gateway exposes an Anthropic-compatible endpoint
+    url: https://api.packycode.com
+    key: |
+      sk-REPLACE-ME
+    model: claude-3-5-sonnet-latest

@@ -1,0 +1,22 @@
+# Lefthook git hooks — https://github.com/evilmartians/lefthook
+# Install:  brew install lefthook && lefthook install
+# (scripts/dev_install.sh does this automatically)
+#
+# Commands are prefixed with PATH="$HOME/.cargo/bin:$PATH" so cargo / rustfmt
+# resolve when lefthook runs hooks under a non-interactive shell (e.g. sh on
+# macOS, which doesn't source ~/.zshrc / ~/.bashrc).
+
+pre-commit:
+  parallel: true
+  commands:
+    fmt:
+      glob: "*.rs"
+      run: PATH="$HOME/.cargo/bin:$PATH" scripts/fmt.sh
+    clippy:
+      glob: "*.rs"
+      run: PATH="$HOME/.cargo/bin:$PATH" cargo clippy --all-targets -- -D warnings
+
+pre-push:
+  commands:
+    test:
+      run: PATH="$HOME/.cargo/bin:$PATH" cargo test
