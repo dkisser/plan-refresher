@@ -15,19 +15,17 @@ jobs:
       fail-fast: false
       matrix:
         include:
-          # Apple Silicon — build natively on the arm64 default `macos-latest`.
+          # Apple Silicon only. GitHub removed `macos-13` (the last Intel
+          # runner image); Intel Mac users can still run this binary via
+          # Rosetta (`arch -x86_64 …`) or build from source with
+          # `./scripts/dev_install.sh`.
           - target: aarch64-apple-darwin
             archive: plan-refresher-${{ github.ref_name }}-aarch64-apple-darwin.tar.gz
-          # Intel — cross-compile from arm64 to x86_64 (Rust + macOS SDK handle
-          # this natively; saves a runner and avoids the deprecation/removal of
-          # the last Intel image, `macos-13`).
-          - target: x86_64-apple-darwin
-            archive: plan-refresher-${{ github.ref_name }}-x86_64-apple-darwin.tar.gz
 
     runs-on: macos-latest
 
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v5
 
       - name: Install Rust toolchain
         uses: dtolnay/rust-toolchain@stable
@@ -62,7 +60,7 @@ jobs:
           rm -rf dist
 
       - name: Upload artifact
-        uses: actions/upload-artifact@v4
+        uses: actions/upload-artifact@v5
         with:
           name: ${{ matrix.archive }}
           path: ${{ matrix.archive }}
@@ -74,10 +72,10 @@ jobs:
     runs-on: ubuntu-latest
 
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v5
 
       - name: Download all artifacts
-        uses: actions/download-artifact@v4
+        uses: actions/download-artifact@v5
         with:
           path: artifacts
 

@@ -64,13 +64,33 @@ ensure_macos() {
 }
 
 # Map `uname -m` output to the rust target triple used in release asset names.
+# As of v0.1.0 only arm64 binaries are published (the GitHub Actions release
+# pipeline dropped x86_64 because GitHub removed the `macos-13` runner image,
+# the last Intel macOS hosted runner).
 detect_target() {
   case "$(uname -m)" in
-    arm64)   echo "aarch64-apple-darwin" ;;
-    x86_64)  echo "x86_64-apple-darwin" ;;
+    arm64)
+      echo "aarch64-apple-darwin"
+      ;;
+    x86_64)
+      cat >&2 <<'EOF'
+error: this release only publishes Apple Silicon (arm64) binaries.
+
+Pick one of:
+  1. Run the arm64 binary under Rosetta:
+        arch -arm64 ~/.local/bin/plan-refresher --help
+     (or right-click your terminal app → Get Info → Open using Rosetta,
+      then re-run the install)
+  2. Build from source — needs the Rust toolchain:
+        git clone https://github.com/dkisser/plan-refresher
+        cd plan-refresher
+        ./scripts/dev_install.sh
+EOF
+      exit 1
+      ;;
     *)
       echo "error: unsupported architecture: $(uname -m)" >&2
-      echo "       supported: arm64 (Apple Silicon), x86_64 (Intel)" >&2
+      echo "       supported: arm64 (Apple Silicon)" >&2
       exit 1
       ;;
   esac
