@@ -18,22 +18,40 @@ All three paths produce the same result: install to `~/.local/bin`, render the
 launchd plist from the same template, seed `~/.plan-refresher/config.yaml`, and
 `launchctl load -w` the agent.
 
-### Quick start (release binary)
+## Quick start
+
+The whole flow in 5 steps: install → edit → **validate** → reload → watch.
+The `validate` step is the important one — it parses your config and prints a
+summary without making any network calls, so you can catch typos and missing
+keys before the daemon spins up.
 
 ```bash
-./install.sh                                   # latest release
-./install.sh uninstall                         # tear it all down (state dir preserved)
+# 1. Install
+./install.sh                                # latest release
+#   or, from source:  ./scripts/dev_install.sh
+#   or, no clone:     curl -fsSL https://raw.githubusercontent.com/dkisser/plan-refresher/main/install.sh | bash
+
+# 2. Add your API keys
+$EDITOR ~/.plan-refresher/config.yaml
+
+# 3. Test the config (parse + sanity check, no network)
+plan-refresher validate                     # exits 0 on success, 1 on error
+
+# 4. Let the daemon pick up the new config in place (SIGHUP, no process restart)
+plan-refresher reload
+
+# 5. Watch requests fire
+tail -F ~/.plan-refresher/plan-refresher.log
 ```
 
-After install:
-
-```bash
-$EDITOR ~/.plan-refresher/config.yaml          # add your real API keys
-launchctl kickstart -k gui/$(id -u)/com.example.plan-refresher   # restart to pick up config
-tail -F ~/.plan-refresher/plan-refresher.log   # watch requests
+> After the install, `launchctl load -w` already started the daemon via `RunAtLoad`,
+> so step 4 is only needed when you change the config after that. For a full
+> process restart (e.g. after upgrading the binary), use `launchctl kickstart -k`
+> as described under [Restarting the daemon](#restarting-the-daemon) below.
 ```
 
 Pin a specific version: `./install.sh v0.1.0`.
+Uninstall: `./install.sh uninstall` (state dir is preserved).
 
 ### curl one-liner (no clone)
 
@@ -65,23 +83,61 @@ curl -fsSL https://raw.githubusercontent.com/dkisser/plan-refresher/main/install
 
 ### From source
 
+Use this when you're hacking on the binary itself. Beyond just installing, it
+also wires up [lefthook](https://github.com/evilmartians/lefthook) so the git
+hooks documented in `AGENTS.md` run on commit and push.
+
 ```bash
 ./scripts/dev_install.sh                # cargo build --release + install + launchctl load + lefthook install
 ./scripts/dev_install.sh uninstall      # tear it all down (state dir preserved)
 ```
 
-`scripts/dev_install.sh` also installs [lefthook](https://github.com/evilmartians/lefthook)
-(via Homebrew if missing) and runs `lefthook install` so git hooks work out of the box.
+### What the installer does
 
-What `install.sh` (and `scripts/dev_install.sh`) does:
 1. Acquire the `plan-refresher` binary — either download the matched tarball from
    the GitHub release (with `sha256` verification) or `cargo build --release` it.
-2. Copies the binary → `~/.local/bin/plan-refresher`
-3. Creates `~/.plan-refresher/` (PID file, log file, config)
-4. Seeds `~/.plan-refresher/config.yaml` from `config.example.yaml` (if missing)
-5. Renders `com.example.plan-refresher.plist` with real paths and loads it via `launchctl load -w`
+2. Copy the binary → `~/.local/bin/plan-refresher`
+3. Create `~/.plan-refresher/` (PID file, log file, config)
+4. Seed `~/.plan-refresher/config.yaml` from `config.example.yaml` (if missing)
+5. Render `com.example.plan-refresher.plist` with real paths and load it via `launchctl load -w`
 
-launchd auto-restarts the agent on crash. Manual control below.
+launchd auto-restarts the agent on crash.
+
+## Restarting the daemon
+
+The plist `RunAtLoad=true` already starts the daemon on install, so you don't
+normally need to start it yourself. When you change config, use `reload`
+(in-process SIGHUP):
+
+```bash
+plan-refresher reload         # exit 0, daemon re-reads config and rebuilds the scheduler
+```
+
+For a hard restart of the process (after upgrading the binary, for example),
+go through launchd:
+
+```bash
+launchctl kickstart -k gui/$(id -u)/com.example.plan-refresher
+```
+
+Two caveats for `kickstart -k`:
+
+- **Don't use it just to reload config** — it sends SIGTERM, the daemon exits
+  cleanly, and the plist's `KeepAlive: SuccessfulExit: false` means launchd
+  won't auto-restart it. `kickstart` *should* then kick off a new instance,
+  but on macOS 13/14 that path is flaky and you can end up with no daemon
+  running and a moment of downtime. `reload` is faster, safer, and in-place.
+- **macOS 14+ TCC**: `ps` / `kill -0` from a sandboxed terminal return
+  "Operation not permitted", so you can't easily introspect the process from
+  your shell. Verify state with `launchctl print gui/$(id -u)/com.example.plan-refresher`
+  and watch the log file instead.
+
+Status check (works regardless of TCC):
+
+```bash
+plan-refresher status          # PID, uptime, log path, config path; exit 3 if down
+plan-refresher logs -f         # tail the daemon log
+```
 
 ## Subcommands
 
@@ -97,6 +153,10 @@ plan-refresher logs [-f] [-n 50]       # tail the log file
 
 Global flags: `--config <path>` (default `~/.plan-refresher/config.yaml`),
 `--state-dir <path>` / `PLAN_REFRESHER_STATE_DIR` (default `~/.plan-refresher`).
+
+> **Tip — manual control without `launchctl`:** the `start` / `stop` / `status`
+> / `reload` / `logs` subcommands work against any running instance and don't
+> need to go through launchd. Useful for one-off tests.
 
 ## Config
 
@@ -140,69 +200,6 @@ the failure and waits for the next cron tick — no in-tick retries.
 Most "coding-plan" gateways (AnyCoding, PackyCode, AiHubMix, etc.) expose an
 OpenAI-compatible endpoint, so most plans use `provider: openai`.
 
-## Development — linting & formatting
-
-`rustfmt` is per-file (`rustfmt src/main.rs`). **Clippy is crate-wide by necessity**
-(Rust's type system needs whole-crate context), so the Python/ruff equivalent of
-`ruff check file.py` doesn't exist. The workaround is rust-analyzer in your editor,
-which runs clippy incrementally as you type.
-
-### Per-edit workflow (recommended)
-
-| Editor | Setup |
-|---|---|
-| **VS Code** | Install [`rust-lang.rust-analyzer`](https://marketplace.visualstudio.com/items?itemName=rust-lang.rust-analyzer). The repo's `.vscode/settings.json` enables format-on-save + clippy-on-save automatically. |
-| **Helix** | Built-in. `rust-analyzer` is the default LSP; format-on-save is on by default. |
-| **Neovim** | `nvim-lspconfig` + [`rustaceanvim`](https://github.com/mrcjkb/rustaceanvim) (or `rust-tools.nvim`). |
-| **Zed** | Built-in. |
-| **Sublime** | `LSP-rust-analyzer` package. |
-| **CLI / no editor** | `cargo install bacon && bacon clippy` — re-runs clippy on every save. |
-
-### Manual per-file check
-
-```bash
-scripts/check.sh src/main.rs           # rustfmt just this file, then crate-wide clippy
-scripts/check.sh src/main.rs src/cli.rs # same, multiple files
-scripts/check.sh                        # whole-crate fmt --check + clippy (CI mode)
-```
-
-### Three layers of automation
-
-| Layer | Tool | Runs on | Scope | Speed |
-|---|---|---|---|---|
-| **In editor** | rust-analyzer | every keystroke / save | per-file, incremental | instant |
-| **Local hooks** | [lefthook](https://github.com/evilmartians/lefthook) | `git commit` / `git push` | staged files (fmt) + crate (clippy/test) | seconds |
-| **CI** | [GitHub Actions](.github/workflows/ci.yml) | every push to `main` / every PR | full crate | minutes |
-
-The local hooks give you fast feedback before you push; CI is the authoritative
-gate that catches anything you (or a contributor) skipped with `--no-verify`.
-
-### lefthook details
-
-| Phase | Command(s) | Scope |
-|---|---|---|
-| pre-commit | `rustfmt --check` on staged files (via `scripts/fmt.sh`); auto-fixes + re-stages if needed | **per-file** |
-| pre-commit | `cargo clippy --all-targets -- -D warnings` | crate-wide (parallel) |
-| pre-push | `cargo test` | crate-wide |
-
-To set up hooks in a fresh clone (also done by `scripts/dev_install.sh`):
-```bash
-brew install lefthook
-lefthook install
-```
-
-To bypass a hook in an emergency: `git commit --no-verify`.
-
-### GitHub Actions details
-
-`.github/workflows/ci.yml` runs on `push` to `main` and on every PR:
-- `cargo fmt --all -- --check`
-- `cargo clippy --all-targets -- -D warnings`
-- `cargo test --all`
-
-To make CI required before merge: GitHub repo → Settings → Branches → Branch protection
-rules → Require status checks → select `Lint + Test`.
-
 ## Files & paths
 
 | What | Where |
@@ -216,12 +213,8 @@ rules → Require status checks → select `Lint + Test`.
 
 Override the state dir globally with `PLAN_REFRESHER_STATE_DIR=/some/path`.
 
-## Tests
+## Contributing
 
-```
-cargo test
-```
-
-The `config` module has unit tests for parsing, provider validation, and required-field
-checks. For an end-to-end smoke test, temporarily set `default_cron: "*/30 * * * * *"`
-and watch `plan-refresher logs -f` for the first reply within ~30 seconds.
+See [`AGENTS.md`](./AGENTS.md) for the development workflow — rustfmt / clippy
+setup, `scripts/check.sh`, lefthook git hooks, the CI pipeline, and how to run
+the test suite.

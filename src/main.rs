@@ -48,11 +48,12 @@ fn start_blocking(cli: &Cli) -> Result<()> {
         state.remove_pid();
     }
     daemon::daemonize()?;
-    let pid = std::process::id();
-    state.write_pid(Pid::from_raw(pid as i32))?;
 
     // After daemonize, stdio is /dev/null. The runtime + file-based logging are
     // set up inside `run` so logs land in state.log_file, not in the void.
+    // The PID file is also written inside `run` so the launchd-managed `run`
+    // command gets the same status/reload affordances as the self-daemonized
+    // `start` command.
     let config_path = state::resolve_config_path(cli.global.config.as_deref(), &state);
     let state_dir_str = cli.global.state_dir.clone();
 
@@ -157,11 +158,17 @@ async fn run_once(config_path: &PathBuf) -> Result<()> {
 
 async fn run(config_path: String, state: StateDir, daemon_mode: bool) -> Result<()> {
     let _guard = init_logging(&state, daemon_mode)?;
+    let pid = std::process::id();
+    state.write_pid(Pid::from_raw(pid as i32))?;
 
     let result = run_inner(&config_path, &state).await;
-    if daemon_mode {
-        state.remove_pid();
-    }
+
+    // Always clean up the PID file we wrote above, regardless of whether we got
+    // here via `start` (self-daemonized) or `run` (launchd-managed). For `run`
+    // the launchd KeepAlive rules decide whether the process gets restarted, but
+    // either way a stale PID file would mislead `status` and `reload`.
+    state.remove_pid();
+
     if let Err(e) = &result {
         error!("{e:#}");
     }
