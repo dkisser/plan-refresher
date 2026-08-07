@@ -15,16 +15,16 @@ jobs:
       fail-fast: false
       matrix:
         include:
-          # Apple Silicon — build natively on the default arm64 macOS runner.
-          - runner: macos-latest
-            target: aarch64-apple-darwin
+          # Apple Silicon — build natively on the arm64 default `macos-latest`.
+          - target: aarch64-apple-darwin
             archive: plan-refresher-${{ github.ref_name }}-aarch64-apple-darwin.tar.gz
-          # Intel — pin to macos-13 (last Intel image) for a native x86_64 build.
-          - runner: macos-13
-            target: x86_64-apple-darwin
+          # Intel — cross-compile from arm64 to x86_64 (Rust + macOS SDK handle
+          # this natively; saves a runner and avoids the deprecation/removal of
+          # the last Intel image, `macos-13`).
+          - target: x86_64-apple-darwin
             archive: plan-refresher-${{ github.ref_name }}-x86_64-apple-darwin.tar.gz
 
-    runs-on: ${{ matrix.runner }}
+    runs-on: macos-latest
 
     steps:
       - uses: actions/checkout@v4
