@@ -113,8 +113,10 @@ normally need to start it yourself. When you change config, use `reload`
 plan-refresher reload         # exit 0, daemon re-reads config and rebuilds the scheduler
 ```
 
-For a hard restart of the process (after upgrading the binary, for example),
-go through launchd:
+The launchd plist also watches `~/.plan-refresher/config.yaml`, so editing the
+config will automatically restart the daemon. If you disabled or reloaded the
+plist manually and the watch path is not active, use `reload` above, or do a
+hard restart through launchd (for example after upgrading the binary):
 
 ```bash
 launchctl kickstart -k gui/$(id -u)/com.example.plan-refresher
@@ -161,7 +163,7 @@ Global flags: `--config <path>` (default `~/.plan-refresher/config.yaml`),
 ## Config
 
 ```yaml
-default_cron: "0 0 */5 * * *"   # every 5 hours on the hour; 6-field cron
+default_cron: "0 0 1/5 * * *"   # every 5 hours starting at 1 AM; 6-field cron
 
 plans:
   - name: anthropic-direct
@@ -181,9 +183,20 @@ plans:
 ```
 
 Cron expressions are 6-field (`sec min hour dom mon dow`). Examples:
-- `"0 0 */5 * * *"` — every 5 hours on the hour
+- `"0 0 1/5 * * *"` — every 5 hours starting at 1 AM
 - `"*/30 * * * * *"` — every 30 seconds (useful for smoke-testing)
 - `"0 17 3 * * *"` — every day at 03:17:00
+
+By default cron times are interpreted in **UTC**. You can set a global timezone
+in `config.yaml`:
+
+```yaml
+timezone: "+08:00"   # "UTC", "local", or an offset like "+08:00" / "-05:00"
+default_cron: "0 0 1/5 * * *"
+```
+
+With `timezone: "+08:00"`, the example `"0 0 1/5 * * *"` fires at 01:00, 06:00,
+11:00, 16:00, 21:00 **Beijing time**.
 
 ## How refresh works
 

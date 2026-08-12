@@ -17,6 +17,13 @@
     <key>RunAtLoad</key>
     <true/>
 
+    <!-- Auto-restart when the config file changes. Placeholders are rewritten
+         by install.sh to the real ~/.plan-refresher/config.yaml path. -->
+    <key>WatchPaths</key>
+    <array>
+        <string>/Users/YOU/.config/plan-refresher/config.yaml</string>
+    </array>
+
     <!-- Restart on crash; do NOT restart on clean exit (so 'stop' sticks). -->
     <key>KeepAlive</key>
     <dict>

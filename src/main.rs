@@ -15,6 +15,8 @@ use std::time::{Duration, Instant};
 use tokio::signal::unix::{signal, SignalKind};
 use tokio_cron_scheduler::JobScheduler;
 use tracing::{error, info, warn};
+use tracing_subscriber::layer::SubscriberExt;
+use tracing_subscriber::util::SubscriberInitExt;
 
 use cli::{Cli, Cmd};
 use state::StateDir;
@@ -62,7 +64,7 @@ fn start_blocking(cli: &Cli) -> Result<()> {
         .build()?;
     rt.block_on(async move {
         let _ = state_dir_str; // suppress unused warning if any
-        run(config_path.to_string_lossy().into_owned(), state, true).await
+        run(config_path.to_string_lossy().into_owned(), state).await
     })
 }
 
@@ -73,7 +75,7 @@ async fn async_dispatch(cli: Cli) -> Result<()> {
     match cli.cmd {
         Cmd::Validate => validate(&config_path),
         Cmd::Once => run_once(&config_path).await,
-        Cmd::Run => run(config_path.to_string_lossy().into_owned(), state, false).await,
+        Cmd::Run => run(config_path.to_string_lossy().into_owned(), state).await,
         Cmd::Stop => stop(&state).await,
         Cmd::Status => status(&state).await,
         Cmd::Reload => reload_cmd(&state),
@@ -85,9 +87,10 @@ async fn async_dispatch(cli: Cli) -> Result<()> {
 fn validate(config_path: &PathBuf) -> Result<()> {
     let cfg = config::Config::load(config_path)?;
     println!(
-        "config OK: {} plan(s) loaded from {}",
+        "config OK: {} plan(s) loaded from {} (timezone: {})",
         cfg.plans.len(),
-        config_path.display()
+        config_path.display(),
+        cfg.timezone
     );
     for p in &cfg.plans {
         let cron = p.cron.as_deref().unwrap_or(&cfg.default_cron);
@@ -156,8 +159,8 @@ async fn run_once(config_path: &PathBuf) -> Result<()> {
     Ok(())
 }
 
-async fn run(config_path: String, state: StateDir, daemon_mode: bool) -> Result<()> {
-    let _guard = init_logging(&state, daemon_mode)?;
+async fn run(config_path: String, state: StateDir) -> Result<()> {
+    let _guard = init_logging(&state)?;
     let pid = std::process::id();
     state.write_pid(Pid::from_raw(pid as i32))?;
 
@@ -224,6 +227,8 @@ async fn run_inner(config_path: &str, _state: &StateDir) -> Result<()> {
 
 async fn build_and_start(config_path: &str) -> Result<JobScheduler> {
     let cfg = config::Config::load(config_path)?;
+    let tz = config::parse_timezone(&cfg.timezone)?;
+    info!("scheduler timezone: {}", cfg.timezone);
     let sched = JobScheduler::new().await.context("creating scheduler")?;
     for plan in &cfg.plans {
         let cron = plan
@@ -232,7 +237,7 @@ async fn build_and_start(config_path: &str) -> Result<JobScheduler> {
             .unwrap_or_else(|| cfg.default_cron.clone());
         let plan_name = plan.name.clone();
         let plan = plan.clone();
-        let job = runner::make_job(cron, plan)
+        let job = runner::make_job(cron, plan, tz)
             .with_context(|| format!("building job for plan '{}'", plan_name))?;
         sched
             .add(job)
@@ -334,27 +339,32 @@ fn format_duration(s: u64) -> String {
     }
 }
 
-fn init_logging(
-    state: &StateDir,
-    to_file: bool,
-) -> Result<Option<tracing_appender::non_blocking::WorkerGuard>> {
+fn init_logging(state: &StateDir) -> Result<tracing_appender::non_blocking::WorkerGuard> {
     let filter = tracing_subscriber::EnvFilter::try_from_default_env()
         .unwrap_or_else(|_| tracing_subscriber::EnvFilter::new("info"));
-    if to_file {
-        let file = std::fs::OpenOptions::new()
-            .create(true)
-            .append(true)
-            .open(&state.log_file)
-            .with_context(|| format!("opening {}", state.log_file.display()))?;
-        let (non_blocking, guard) = tracing_appender::non_blocking(file);
-        tracing_subscriber::fmt()
-            .with_env_filter(filter)
-            .with_writer(non_blocking)
-            .with_ansi(false)
-            .init();
-        Ok(Some(guard))
-    } else {
-        tracing_subscriber::fmt().with_env_filter(filter).init();
-        Ok(None)
-    }
+    let file = std::fs::OpenOptions::new()
+        .create(true)
+        .append(true)
+        .open(&state.log_file)
+        .with_context(|| format!("opening {}", state.log_file.display()))?;
+    let (non_blocking, guard) = tracing_appender::non_blocking(file);
+
+    // Always write to the state log file so `plan-refresher logs` works for both
+    // self-daemonized `start` and launchd-managed `run`. Under launchd the file
+    // log is the stable source of truth; stdout is still captured by launchd
+    // but may be harder for users to discover.
+    let file_layer = tracing_subscriber::fmt::layer()
+        .with_writer(non_blocking)
+        .with_ansi(false);
+
+    // For foreground/launchd modes also echo to stdout so `cargo run` and
+    // `launchctl print` / `launchd.out.log` remain useful.
+    let stdout_layer = tracing_subscriber::fmt::layer().with_writer(std::io::stdout);
+
+    tracing_subscriber::registry()
+        .with(filter)
+        .with(file_layer)
+        .with(stdout_layer)
+        .init();
+    Ok(guard)
 }

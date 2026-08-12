@@ -1,11 +1,12 @@
 # plan-refresher config — copy to config.yaml and fill in your keys.
 #
 # Cron expressions are 6-field: sec min hour day-of-month month day-of-week
-#   "every 5 hours on the hour"  ->  0 0 */5 * * *
+#   "every 5 hours starting at 1 AM"  ->  0 0 1/5 * * *
 #   "every 30 seconds"           ->  */30 * * * * *
 #   "every day at 03:17"         ->  0 17 3 * * *
 
-default_cron: "0 0 */5 * * *"
+timezone: "+08:00"              # "UTC" (default), "local", or offset like "+08:00"
+default_cron: "0 0 1/5 * * *"
 
 plans:
   - name: anthropic-direct
@@ -22,7 +23,7 @@ plans:
     key: |
       sk-REPLACE-ME
     model: gpt-4o-mini
-    cron: "0 0 */5 * * *"
+    cron: "0 0 1/5 * * *"
 
   - name: packycode-anthropic-proxy
     provider: anthropic          # gateway exposes an Anthropic-compatible endpoint
