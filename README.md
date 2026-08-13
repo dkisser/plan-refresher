@@ -1,8 +1,20 @@
 # plan-refresher
 
-A small Rust daemon that periodically pings Anthropic and OpenAI endpoints to keep
-"coding-plan" quotas warm. Reads a YAML config describing one or more plans, fires
-a single `"Hello! Who are you?"` request per plan on a cron schedule, logs the reply.
+[![CI](https://github.com/dkisser/plan-refresher/actions/workflows/ci.yml/badge.svg)](https://github.com/dkisser/plan-refresher/actions/workflows/ci.yml)
+[![GitHub release](https://img.shields.io/github/v/release/dkisser/plan-refresher)](https://github.com/dkisser/plan-refresher/releases/latest)
+[![License: MIT](https://img.shields.io/badge/license-MIT-blue.svg)](LICENSE)
+
+A lightweight Rust daemon that runs as a macOS `launchd` agent and periodically pings
+Anthropic, OpenAI, and OpenAI-compatible endpoints to keep **coding-plan** API quotas
+warm. Reads a YAML config describing one or more plans, fires a single
+`"Hello! Who are you?"` request per plan on a cron schedule, and logs the reply.
+
+## What it does
+
+- Keeps **Anthropic** and **OpenAI** coding-plan quotas warm by sending one tiny request per plan on a cron schedule.
+- Runs as a macOS `launchd` agent, so it starts automatically and survives reboots.
+- Supports OpenAI-compatible proxies (AnyCoding, PackyCode, AiHubMix, etc.) through a single provider config.
+- Validates config before going live (`plan-refresher validate`) and reloads without restart (`plan-refresher reload`).
 
 ## Install (macOS, via launchd)
 
@@ -231,3 +243,7 @@ Override the state dir globally with `PLAN_REFRESHER_STATE_DIR=/some/path`.
 See [`AGENTS.md`](./AGENTS.md) for the development workflow — rustfmt / clippy
 setup, `scripts/check.sh`, lefthook git hooks, the CI pipeline, and how to run
 the test suite.
+
+## License
+
+This project is licensed under the [MIT License](LICENSE).

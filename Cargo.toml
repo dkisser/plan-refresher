@@ -3,6 +3,10 @@ name = "plan-refresher"
 version = "0.1.3"
 edition = "2021"
 description = "Cron-driven refresher that pings Anthropic / OpenAI endpoints to keep coding-plan quotas warm"
+repository = "https://github.com/dkisser/plan-refresher"
+license = "MIT"
+keywords = ["coding-plan", "anthropic", "openai", "cron", "scheduler"]
+ categories = ["command-line-utilities", "asynchronous"]
 
 [dependencies]
 tokio = { version = "1", features = ["full"] }
