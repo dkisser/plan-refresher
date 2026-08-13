@@ -3,6 +3,7 @@
 [![CI](https://github.com/dkisser/plan-refresher/actions/workflows/ci.yml/badge.svg)](https://github.com/dkisser/plan-refresher/actions/workflows/ci.yml)
 [![GitHub release](https://img.shields.io/github/v/release/dkisser/plan-refresher)](https://github.com/dkisser/plan-refresher/releases/latest)
 [![License: MIT](https://img.shields.io/badge/license-MIT-blue.svg)](LICENSE)
+[![Coverage](https://coveralls.io/repos/github/dkisser/plan-refresher/badge.svg?branch=main)](https://coveralls.io/github/dkisser/plan-refresher)
 
 A lightweight Rust daemon that runs as a macOS `launchd` agent and periodically pings
 Anthropic, OpenAI, and OpenAI-compatible endpoints to keep **coding-plan** API quotas
