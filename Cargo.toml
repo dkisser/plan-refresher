@@ -1,6 +1,6 @@
 [package]
 name = "plan-refresher"
-version = "0.1.3"
+version = "0.1.4"
 edition = "2021"
 description = "Cron-driven refresher that pings Anthropic / OpenAI endpoints to keep coding-plan quotas warm"
 repository = "https://github.com/dkisser/plan-refresher"
