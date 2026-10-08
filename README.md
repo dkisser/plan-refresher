@@ -211,6 +211,17 @@ default_cron: "0 0 1/5 * * *"
 With `timezone: "+08:00"`, the example `"0 0 1/5 * * *"` fires at 01:00, 06:00,
 11:00, 16:00, 21:00 **Beijing time**.
 
+Log timestamps use this same timezone, so a line in
+`~/.plan-refresher/plan-refresher.log` reads as the wall-clock time you
+scheduled:
+
+```
+2026-10-08T11:00:02.778411+08:00  INFO plan_refresher::runner: ok: … plan=kimi
+```
+
+Log entries written before this was in place carry a UTC `Z` suffix instead
+(`2026-10-08T03:00:02.778411Z` is the same moment).
+
 ## How refresh works
 
 On each plan's cron tick, the daemon makes one HTTP call to that plan's `url`:

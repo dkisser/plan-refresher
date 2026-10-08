@@ -1,6 +1,7 @@
 mod cli;
 mod config;
 mod daemon;
+mod logtime;
 mod providers;
 mod runner;
 mod state;
@@ -160,7 +161,15 @@ async fn run_once(config_path: &PathBuf) -> Result<()> {
 }
 
 async fn run(config_path: String, state: StateDir) -> Result<()> {
-    let _guard = init_logging(&state)?;
+    // Logging must come up before the real config load so that a bad config
+    // still gets reported into the log file. Read the timezone separately here
+    // and fall back to UTC if it is unusable; `run_inner` then loads the config
+    // again and reports the actual error.
+    let log_tz = config::Config::load(&config_path)
+        .ok()
+        .and_then(|c| config::parse_timezone(&c.timezone).ok())
+        .unwrap_or_else(|| chrono::FixedOffset::east_opt(0).expect("UTC offset is always valid"));
+    let _guard = init_logging(&state, log_tz)?;
     let pid = std::process::id();
     state.write_pid(Pid::from_raw(pid as i32))?;
 
@@ -339,7 +348,10 @@ fn format_duration(s: u64) -> String {
     }
 }
 
-fn init_logging(state: &StateDir) -> Result<tracing_appender::non_blocking::WorkerGuard> {
+fn init_logging(
+    state: &StateDir,
+    tz: chrono::FixedOffset,
+) -> Result<tracing_appender::non_blocking::WorkerGuard> {
     let filter = tracing_subscriber::EnvFilter::try_from_default_env()
         .unwrap_or_else(|_| tracing_subscriber::EnvFilter::new("info"));
     let file = std::fs::OpenOptions::new()
@@ -349,17 +361,24 @@ fn init_logging(state: &StateDir) -> Result<tracing_appender::non_blocking::Work
         .with_context(|| format!("opening {}", state.log_file.display()))?;
     let (non_blocking, guard) = tracing_appender::non_blocking(file);
 
+    // Stamp log lines in the cron timezone so they read as the same wall clock
+    // the schedule fires on, instead of the UTC `Z` the default timer emits.
+    let clock = logtime::LogClock::new(tz);
+
     // Always write to the state log file so `plan-refresher logs` works for both
     // self-daemonized `start` and launchd-managed `run`. Under launchd the file
     // log is the stable source of truth; stdout is still captured by launchd
     // but may be harder for users to discover.
     let file_layer = tracing_subscriber::fmt::layer()
         .with_writer(non_blocking)
+        .with_timer(clock)
         .with_ansi(false);
 
     // For foreground/launchd modes also echo to stdout so `cargo run` and
     // `launchctl print` / `launchd.out.log` remain useful.
-    let stdout_layer = tracing_subscriber::fmt::layer().with_writer(std::io::stdout);
+    let stdout_layer = tracing_subscriber::fmt::layer()
+        .with_writer(std::io::stdout)
+        .with_timer(clock);
 
     tracing_subscriber::registry()
         .with(filter)
